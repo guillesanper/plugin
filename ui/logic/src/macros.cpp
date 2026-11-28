@@ -4,9 +4,10 @@
 #include "esceq/core/band_model.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <cstdio>
+#include <locale>
+#include <sstream>
 
 namespace esceq::ui {
 
@@ -63,13 +64,18 @@ std::optional<float> parseDepth(std::string_view text)
     if (text.empty() || text.front() == '+')
         return std::nullopt;
 
-    float value = 0.0f;
-    const auto* first = text.data();
-    const auto* last = text.data() + text.size();
-    const auto [end, error] = std::from_chars(first, last, value);
-    if (error != std::errc{} || end != last || !std::isfinite(value))
+    // Como core::parseValue: std::from_chars de coma flotante no existe en
+    // macOS anterior a la 26, y el plugin se compila para macOS 11.
+    std::istringstream in{std::string{text}};
+    in.imbue(std::locale::classic());
+    double value = 0.0;
+    if (!(in >> value) || !std::isfinite(value))
         return std::nullopt;
-    return std::clamp(value, -core::kMaxMacroDepth, core::kMaxMacroDepth);
+    char rest = 0;
+    if (in >> rest)
+        return std::nullopt; // "12abc"
+    return static_cast<float>(std::clamp(value, static_cast<double>(-core::kMaxMacroDepth),
+                                         static_cast<double>(core::kMaxMacroDepth)));
 }
 
 std::vector<MacroLinkEntry> macroLinkEntries(const core::MacroAssignments& macros, std::size_t parameter)
